@@ -198,11 +198,13 @@ jobs:
 
       - uses: msys2/setup-msys2@v2
         with:
+          msystem: UCRT64
           update: true
           location: C:\msys2
           install: >-
-            mingw-w64-x86_64-adwaita-icon-theme
-            mingw-w64-x86_64-hicolor-icon-theme
+            mingw-w64-ucrt-x86_64-adwaita-icon-theme
+            mingw-w64-ucrt-x86_64-hicolor-icon-theme
+            mingw-w64-ucrt-x86_64-expat
 
       - name: Copy dependencies
         run: |
@@ -218,13 +220,14 @@ jobs:
               cp C:\gtk-build\gtk\x64\release\bin\$line $env:PACKAGE_DIR\bin\
           }
 
-          ls C:\msys2\msys64\mingw64\bin\
-          cp C:\msys2\msys64\mingw64\bin\libexpat-1.dll $env:PACKAGE_DIR\bin\expat.dll
+          ls C:\msys2\msys64\ucrt64\bin\
+          $expatDll = Get-ChildItem C:\msys2\msys64\ucrt64\bin\libexpat*.dll | Select-Object -First 1
+          cp $expatDll.FullName $env:PACKAGE_DIR\bin\expat.dll
 
           cp -r C:\gtk-build\gtk\x64\release\share\glib-2.0 $env:PACKAGE_DIR\share\
 
           # Icons are installed from msys2.
-          cp -r C:\msys2\msys64\mingw64\share\icons $env:PACKAGE_DIR\share\
+          cp -r C:\msys2\msys64\ucrt64\share\icons $env:PACKAGE_DIR\share\
 
           # https://github.com/gtk-rs/gtk/issues/422
           cp -r C:\gtk-build\gtk\x64\release\lib\gdk-pixbuf-2.0 $env:PACKAGE_DIR\lib\
