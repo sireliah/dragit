@@ -271,7 +271,7 @@ impl PeerItem {
         self,
         peer: &Peer,
         file_sender: Arc<Mutex<Sender<FileToSend>>>,
-        peer_event_sender: glib::Sender<PeerEvent>,
+        peer_event_sender: Sender<PeerEvent>,
     ) -> Self {
         let peer_id = peer.peer_id.clone();
         // Order of the targets matters!
@@ -302,7 +302,7 @@ impl PeerItem {
                     Err(e) => {
                         error!("Could not extract dragged content: {:?}", e);
                         peer_event_sender
-                            .send(PeerEvent::Error(e.to_string()))
+                            .try_send(PeerEvent::Error(e.to_string()))
                             .expect("sending error event failed");
                     }
                 }

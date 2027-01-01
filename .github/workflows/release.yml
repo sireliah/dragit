@@ -16,31 +16,31 @@ jobs:
       tag: ${{ steps.vars.outputs.tag }}
 
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v5
 
       - name: Set tag output
         id: vars
-        run: echo ::set-output name=tag::${GITHUB_REF#refs/*/}
+        run: echo "tag=${GITHUB_REF#refs/*/}" >> "$GITHUB_OUTPUT"
 
       - name: Create vendored crates
         id: vendor
         run: |
           output=$(./scripts/cargo_vendor.sh ${{ steps.vars.outputs.tag }} | tail -1 | tr -d '\n')
-          echo ::set-output name=filename::$output
+          echo "filename=$output" >> "$GITHUB_OUTPUT"
 
       - name: Install deps
-        run: sudo apt update && sudo apt install libdbus-1-dev libgtk-3-dev libglib2.0-dev libcairo-gobject2 libpango1.0-dev libatk1.0-dev libgdk-pixbuf2.0-0 protobuf-compiler
+        run: sudo apt update && sudo apt install libdbus-1-dev libgtk-3-dev libglib2.0-dev libcairo-gobject2 libpango1.0-dev libatk1.0-dev libgdk-pixbuf-2.0-dev protobuf-compiler
 
       - name: Build release binary
         run: cargo build --release
 
       - name: Create the package
         id: package
-        run: echo ::set-output name=filename::$(./scripts/package.sh ${{ steps.vars.outputs.tag }} | tail -1 | tr -d '\n')
+        run: echo "filename=$(./scripts/package.sh ${{ steps.vars.outputs.tag }} | tail -1 | tr -d '\n')" >> "$GITHUB_OUTPUT"
 
       - name: Calculate the checksum
         id: checksum
-        run: echo ::set-output name=sha::$(sha256sum ./build/${{ steps.package.outputs.filename }} | sed 's/\.\/build\///g' | tr -d '\n')
+        run: echo "sha=$(sha256sum ./build/${{ steps.package.outputs.filename }} | sed 's/\.\/build\///g' | tr -d '\n')" >> "$GITHUB_OUTPUT"
 
       - name: Create release
         id: create_release
@@ -82,7 +82,7 @@ jobs:
 
       - name: Set release outputs
         id: upload
-        run: echo "::set-output name=upload_url::${{ steps.create_release.outputs.upload_url }}"
+        run: echo "upload_url=${{ steps.create_release.outputs.upload_url }}" >> "$GITHUB_OUTPUT"
 
   # From: https://github.com/gtk-rs/gtk3-rs/blob/master/.github/workflows/windows.yml
   gvsbuild:
@@ -107,7 +107,7 @@ jobs:
 
       - name: (GTK binaries) checkout gvsbuild
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/checkout@v2
+        uses: actions/checkout@v5
         with:
           repository: wingtk/gvsbuild
           ref: ${{ env.gvsbuildref }}
@@ -138,7 +138,8 @@ jobs:
 
       - name: (GTK binaries) output cache key
         id: output
-        run: echo "::set-output name=cachekey::gvsbuild-${{ env.gvsbuildupdate }}-${{ env.gvsbuildref }}"
+        shell: bash
+        run: echo "cachekey=gvsbuild-${{ env.gvsbuildupdate }}-${{ env.gvsbuildref }}" >> "$GITHUB_OUTPUT"
 
   build-windows:
     name: Create Windows x64 release
@@ -169,7 +170,7 @@ jobs:
       - name: Create target path
         run: mkdir C:\build
 
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v5
 
       - name: Compile icon resource
         run: |

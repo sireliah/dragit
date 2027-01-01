@@ -6,7 +6,7 @@ use gtk::prelude::*;
 
 use async_channel::{Receiver, Sender};
 
-use glib::{timeout_add_local, Continue};
+use glib::{timeout_add_local, ControlFlow};
 use gtk::ApplicationWindow;
 
 use crate::dnd::components::{get_item_name, EmptyListItem, PeerItem};
@@ -17,7 +17,7 @@ pub fn pool_peers(
     layout: &gtk::ListBox,
     file_sender: Arc<Mutex<Sender<FileToSend>>>,
     peer_receiver: Arc<Mutex<Receiver<PeerEvent>>>,
-    peer_event_sender: glib::Sender<PeerEvent>,
+    peer_event_sender: Sender<PeerEvent>,
 ) {
     // TODO: investigate why set_placeholder() doesn't work
     let empty_item = EmptyListItem::new();
@@ -44,8 +44,8 @@ pub fn pool_peers(
                 let peers: CurrentPeers = match event {
                     PeerEvent::PeersUpdated(list) => list,
                     event => {
-                        let _ = peer_event_sender.send(event);
-                        return Continue(true);
+                        let _ = peer_event_sender.try_send(event);
+                        return ControlFlow::Continue;
                     }
                 };
                 empty_item.hide();
@@ -72,7 +72,7 @@ pub fn pool_peers(
         if let Some(win) = weak_window.upgrade() {
             win.show_all();
         }
-        Continue(true)
+        ControlFlow::Continue
     });
 }
 
