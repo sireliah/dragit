@@ -14,6 +14,11 @@
     <p>The file transfer is encrypted and there are no external servers involved - Dragit was designed with privacy in mind.</p>
   </description>
   <releases>
+    <release version="1.0.1" date="2027-01-01">
+      <description>
+        <p>Updated GTK, libp2p, and other dependencies.</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-03-26">
         <description>
         <p>Major update of the network engine with significant performance and stability improvements.</p>
