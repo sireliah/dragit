@@ -15,9 +15,9 @@ where
     /// The upgrade for inbound substreams.
     listen_protocol: SubstreamProtocol<TInbound, ()>,
     /// Queue of events to produce in `poll()`.
-    events_out: SmallVec<[TEvent; 4]>,
+    events_out: SmallVec<TEvent, 4>,
     /// Queue of outbound substreams to open.
-    dial_queue: SmallVec<[TOutbound; 4]>,
+    dial_queue: SmallVec<TOutbound, 4>,
     /// Current number of concurrent outbound substreams being opened.
     dial_negotiated: u32,
     /// Maximum number of concurrent outbound substreams being opened. Value is never modified.

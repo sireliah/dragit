@@ -10,7 +10,6 @@ mod dialogs;
 mod events;
 mod notifications;
 
-use glib::Continue;
 use gtk::prelude::GtkWindowExt;
 
 use async_channel::{bounded, Receiver, Sender};
@@ -42,8 +41,7 @@ pub fn build_window(
     let overlay = gtk::Overlay::new();
     window.set_titlebar(Some(&layout.bar));
 
-    let (gtk_sender, gtk_receiver) =
-        glib::MainContext::channel::<PeerEvent>(glib::PRIORITY_DEFAULT);
+    let (gtk_sender, gtk_receiver) = async_channel::unbounded::<PeerEvent>();
 
     let alert_notif = AppNotification::new(&overlay, NotificationType::Alert);
     let error_notif = AppNotification::new(&overlay, NotificationType::Error);
@@ -63,78 +61,76 @@ pub fn build_window(
     );
 
     let window_weak = window.downgrade();
-    gtk_receiver.attach(None, move |values| match values {
-        PeerEvent::TransferProgress((v, t, direction, speed_bps)) => {
-            alert_notif.hide(&overlay);
-            let size = v as f64;
-            let total = t as f64;
-            match direction {
-                Direction::Incoming => progress.show_incoming(&overlay, size, total, speed_bps),
-                Direction::Outgoing => progress.show_outgoing(&overlay, size, total, speed_bps),
+    glib::spawn_future_local(async move {
+        while let Ok(values) = gtk_receiver.recv().await {
+            match values {
+                PeerEvent::TransferProgress((v, t, direction, speed_bps)) => {
+                    alert_notif.hide(&overlay);
+                    let size = v as f64;
+                    let total = t as f64;
+                    match direction {
+                        Direction::Incoming => {
+                            progress.show_incoming(&overlay, size, total, speed_bps)
+                        }
+                        Direction::Outgoing => {
+                            progress.show_outgoing(&overlay, size, total, speed_bps)
+                        }
+                    }
+                }
+                PeerEvent::WaitingForAnswer => {
+                    alert_notif.show_text(&overlay, "Waiting for answer from the other device...");
+                }
+                PeerEvent::TransferRejected => {
+                    alert_notif.show_text(&overlay, "Payload was rejected");
+                }
+                PeerEvent::TransferCompleted => {
+                    progress.hide(&overlay);
+                }
+                PeerEvent::FileCorrect(file_name, payload) => {
+                    progress.progress_bar.set_fraction(0.0);
+                    progress.hide(&overlay);
+
+                    alert_notif.show_payload(&overlay, &file_name, &payload);
+                    layout.add_recent_file(&file_name, payload);
+                }
+                PeerEvent::FileIncorrect => {
+                    progress.progress_bar.set_fraction(0.0);
+                    progress.hide(&overlay);
+                    error_notif.show_text(&overlay, "File is incorrect");
+                }
+                PeerEvent::FileIncoming(name, hash, size, transfer_type) => {
+                    if let Some(win) = window_weak.upgrade() {
+                        let accept_dialog = AcceptFileDialog::new(&win, name, size, transfer_type);
+                        let response = accept_dialog.run();
+
+                        let command = match response {
+                            gtk::ResponseType::Yes => TransferCommand::Accept(hash),
+                            gtk::ResponseType::No => TransferCommand::Deny(hash),
+                            _ => TransferCommand::Deny(hash),
+                        };
+
+                        let _ = command_sender.lock().unwrap().try_send(command);
+                    }
+                }
+                PeerEvent::TransferFailed { file_name, reason } => {
+                    error!("Transfer of '{}' failed: {}", file_name, reason);
+                    progress.progress_bar.set_fraction(0.0);
+                    progress.hide(&overlay);
+                    error_notif.show_text(
+                        &overlay,
+                        &format!("Failed to send '{}': {}", file_name, reason),
+                    );
+                }
+                PeerEvent::Error(error) => {
+                    error!("Got error: {}", error);
+                    progress.hide(&overlay);
+
+                    let error = format!("Encountered an error: {:?}", error);
+                    error_notif.show_text(&overlay, &error);
+                }
+                PeerEvent::PeersUpdated(_) => {}
             }
-            Continue(true)
         }
-        PeerEvent::WaitingForAnswer => {
-            alert_notif.show_text(&overlay, "Waiting for answer from the other device...");
-            Continue(true)
-        }
-        PeerEvent::TransferRejected => {
-            alert_notif.show_text(&overlay, "Payload was rejected");
-            Continue(true)
-        }
-        PeerEvent::TransferCompleted => {
-            progress.hide(&overlay);
-            Continue(true)
-        }
-        PeerEvent::FileCorrect(file_name, payload) => {
-            progress.progress_bar.set_fraction(0.0);
-            progress.hide(&overlay);
-
-            alert_notif.show_payload(&overlay, &file_name, &payload);
-            layout.add_recent_file(&file_name, payload);
-
-            Continue(true)
-        }
-        PeerEvent::FileIncorrect => {
-            progress.progress_bar.set_fraction(0.0);
-            progress.hide(&overlay);
-            error_notif.show_text(&overlay, "File is incorrect");
-            Continue(true)
-        }
-        PeerEvent::FileIncoming(name, hash, size, transfer_type) => {
-            if let Some(win) = window_weak.upgrade() {
-                let accept_dialog = AcceptFileDialog::new(&win, name, size, transfer_type);
-                let response = accept_dialog.run();
-
-                let command = match response {
-                    gtk::ResponseType::Yes => TransferCommand::Accept(hash),
-                    gtk::ResponseType::No => TransferCommand::Deny(hash),
-                    _ => TransferCommand::Deny(hash),
-                };
-
-                let _ = command_sender.lock().unwrap().try_send(command);
-            }
-            Continue(true)
-        }
-        PeerEvent::TransferFailed { file_name, reason } => {
-            error!("Transfer of '{}' failed: {}", file_name, reason);
-            progress.progress_bar.set_fraction(0.0);
-            progress.hide(&overlay);
-            error_notif.show_text(
-                &overlay,
-                &format!("Failed to send '{}': {}", file_name, reason),
-            );
-            Continue(true)
-        }
-        PeerEvent::Error(error) => {
-            error!("Got error: {}", error);
-            progress.hide(&overlay);
-
-            let error = format!("Encountered an error: {:?}", error);
-            error_notif.show_text(&overlay, &error);
-            Continue(true)
-        }
-        _ => Continue(false),
     });
 
     window.set_default_size(600, 750);
@@ -142,7 +138,6 @@ pub fn build_window(
 
     window.show_all();
 
-    window.connect_delete_event(move |_win, _| Inhibit(false));
     f(&window);
     Ok(())
 }
