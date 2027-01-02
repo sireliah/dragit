@@ -55,6 +55,8 @@ impl DiscoveryBehaviour {
             OperatingSystem::Linux
         } else if cfg!(target_os = "windows") {
             OperatingSystem::Windows
+        } else if cfg!(target_os = "macos") {
+            OperatingSystem::Macos
         } else {
             OperatingSystem::Other
         }
@@ -275,4 +277,10 @@ impl NetworkBehaviour for DiscoveryBehaviour {
             Poll::Pending
         }
     }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn reports_macos_to_peers() {
+    assert_eq!(DiscoveryBehaviour::get_os(), OperatingSystem::Macos);
 }
